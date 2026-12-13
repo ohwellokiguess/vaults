@@ -47,7 +47,7 @@ function scan(s, emit) {
   
   if (c==='"'||c==="'"){i++;while(i<s.length){if(s[i]==='\\'){i+=2;continue;}if(s[i++]===c)break;}continue;}
 
-  if (s.startsWith('::', i)) {
+  if (s.startsWith('::', i) || s.startsWith('->', i)) {
     emit(i, i + 2, 'scope');
     i += 2;
     continue;

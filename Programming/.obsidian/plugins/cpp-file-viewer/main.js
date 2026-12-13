@@ -10,7 +10,7 @@ function scan(s, emit) {
     block=false;
     continue;
   }
-  if(s.startsWith('//',i)){
+  if(s.startsWith('//',i) || s.startsWith('->', i)){
     const e=s.indexOf('\n',i);
     i=e<0?s.length:e+1;
     continue;

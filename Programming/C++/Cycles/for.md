@@ -50,3 +50,13 @@ for (auto item : v1) {
     std::cout << item << std::endl;
 }
 ```
+
+#### Запись в обратном направлении
+```c
+
+QString result;
+
+for(auto c : input) {
+	result = c + result;
+}
+```
