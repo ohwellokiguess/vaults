@@ -3,8 +3,27 @@ const {ViewPlugin, Decoration} = require('@codemirror/view');
 const {RangeSetBuilder} = require('@codemirror/state');
 const marks = {};
 
-for (const c of ['0','1','2','delimiter','header','scope', 'access'])
+for (const c of ['0','1','2','delimiter','header','scope','access','method','field','operator','ampersand','class','this-keyword'])
   marks[c] = Decoration.mark({class:'vse-'+c});
+
+function isTemplateOpen(s, i) {
+  // Исключаем операторы <<, <= и <=>
+  if (s[i + 1] === '<' || s[i + 1] === '=') {
+      return false;
+  }
+
+  if (s[i - 1] === '<') {
+      return false;
+  }
+
+  // Перед скобкой должен находиться идентификатор
+  if (!/[\w>]/.test(s[i - 1] || '')) {
+      return false;
+  }
+
+  // Проверяем наличие закрывающей скобки
+  return /^[^;{}\n]*>/.test(s.slice(i + 1));
+}
   
 function scan(s, emit) {
   let stack=[], i=0, block=false;
@@ -47,13 +66,62 @@ function scan(s, emit) {
   
   if (c==='"'||c==="'"){i++;while(i<s.length){if(s[i]==='\\'){i+=2;continue;}if(s[i++]===c)break;}continue;}
 
+const member = /^(\.|->)(\s*)([a-zA-Z_]\w*)/.exec(s.slice(i));
+
+if (member) {
+    const start = i + member[1].length + member[2].length;
+    const end = start + member[3].length;
+
+    const is_method = /^\s*\(/.test(s.slice(end));
+
+    if (member[1] === '->') {
+        emit(i, i + 2, 'scope');
+    }
+
+    emit(start, end, is_method ? 'method' : 'field');
+
+    i = end;
+    continue;
+}
+
   if (s.startsWith('::', i) || s.startsWith('->', i)) {
     emit(i, i + 2, 'scope');
     i += 2;
     continue;
   }
+
   if (i === 0 || !/[\w$]/.test(s[i - 1])) {
-    const m = /^(public|private|protected)\b/.exec(s.slice(i));
+    const m = /^operator\b/.exec(s.slice(i));
+
+    if (m) {
+        emit(i, i + m[0].length, 'operator');
+        i += m[0].length;
+        continue;
+    }
+}
+
+if (i === 0 || !/[\w$]/.test(s[i - 1])) {
+    const m = /^class\b/.exec(s.slice(i));
+
+    if (m) {
+        emit(i, i + m[0].length, 'class');
+        i += m[0].length;
+        continue;
+    }
+}
+
+if (i === 0 || !/[\w$]/.test(s[i - 1])) {
+    const m = /^this\b/.exec(s.slice(i));
+
+    if (m) {
+        emit(i, i + m[0].length, 'this-keyword');
+        i += m[0].length;
+        continue;
+    }
+}
+
+  if (i === 0 || !/[\w$]/.test(s[i - 1])) {
+    const m = /^(public|private|protected|friend)\b/.exec(s.slice(i));
 
     if (m) {
         emit(i, i + m[0].length, 'access');
@@ -61,10 +129,27 @@ function scan(s, emit) {
         continue;
     }
 }
+
+if (c === '&') {
+    const length = s[i + 1] === '&' ? 2 : 1;
+
+    emit(i, i + length, 'ampersand');
+    i += length;
+    continue;
+}
   
-  if ('([{'.includes(c)){emit(i,i+1,String(stack.length%3));stack.push(c);
-  
-  } else if (')]}'.includes(c)){const expected='([{ ' [')]}'.indexOf(c)];if(stack[stack.length-1]===expected)stack.pop();emit(i,i+1,String(stack.length%3));}
+if ('([{'.includes(c) || (c === '<' && isTemplateOpen(s, i))) {
+    emit(i, i + 1, String(stack.length % 3));
+    stack.push(c);
+
+} else if (')]}>'.includes(c)) {
+    const expected = '([{<'[')]}>'.indexOf(c)];
+
+    if (stack[stack.length - 1] === expected) {
+        stack.pop();
+        emit(i, i + 1, String(stack.length % 3));
+    }
+}
   i++;
  }
 }

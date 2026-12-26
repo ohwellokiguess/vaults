@@ -1,7 +1,6 @@
 {
   "closed": [
     "CLUSTERS/Спринт 2-cluster/Class/Methods.md",
-    "C++/OOP/Class.md",
     "CLUSTERS/Спринт 2-cluster/Class/Methods",
     "CLUSTERS/Спринт 6-cluster",
     "CLUSTERS/Спринт 3-cluster/Лямбда функции.md",
@@ -15,9 +14,17 @@
     "CLUSTERS/Спринт 4-cluster/associative containers/Qt",
     "CLUSTERS/Спринт 4-cluster/containers",
     "CLUSTERS/Спринт 5-cluster",
-    "C++/Praktikum/2/Классы продолжение",
-    "C++/Praktikum/2",
     "ORPHANS",
-    "CLUSTERS"
+    "CLUSTERS/Спринт 6-cluster.md",
+    "CLUSTERS/Спринт 5-cluster.md",
+    "CLUSTERS/Спринт 4-cluster.md",
+    "CLUSTERS/Спринт 4-cluster",
+    "CLUSTERS/Спринт 3-cluster",
+    "CLUSTERS",
+    "SQL",
+    "C++/Praktikum/2/Классы продолжение",
+    "C++/Preprocessor",
+    "C++/Qt",
+    "C++/OOP/in out.md"
   ]
 }

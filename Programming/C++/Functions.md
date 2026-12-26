@@ -1,6 +1,5 @@
 ---
 tags:
-  - C++-cluster
 generation: 1
 ---
 ### Значения по-умолчанию

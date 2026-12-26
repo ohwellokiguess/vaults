@@ -64,21 +64,7 @@ void MainWindow::on_btn_hello_clicked() {
 
 >Используя переменную `ui`, можно из кода получать информацию о виджетах, изменять их, удалять и даже добавлять новые.
 
-### to/from std::string
-#### to
-**toStdString**
-```c
-QString qstr = "Hello";
 
-std::string str = qstr.toStdString();
-```
-#### from
-**QString::fromStdString(str)**
-```c
-std::string str = "hello";
-
-QString qstr = QString::fromStdString(str);
-```
 
 ### on text changed
 #### При помощи аргумента слота
@@ -98,3 +84,55 @@ void MainWindow::on_le_textChanged(const QString& /* ничего нет */)
     std::cout << ui->le->text().toStdString() << std::endl;
 }
 ```
+
+### Ручное создание
+Чтобы подключить сигнал к слоту, для начала нужен слот. Его можно создать, просто добавив новый метод в секцию `private slots:` класса `MainWindow`.
+Назовём наш метод `slotClickExport`, чтобы показать, что этот слот предназначен для меню «Экспорт»:
+ ```c
+ class MainWindow : public QMainWindow {
+
+
+// ...
+private slots:
+    // Слот для сигнала QAction::triggered принимает один неиспользуемый параметр типа bool.
+    void slotClickExport(bool);
+
+// ...
+
+};
+ ```
+
+Чтобы метод `slotClickExport` начал вызываться при нажатии на пункт меню, добавим в конструктор `MainWindow` такой код
+ ```c
+ connect(ui->action_export, &QAction::triggered, this, &MainWindow::slotClickExport);
+ ```
+#### Контекстное меню
+Создать слот со следующим кодом и добавить его декларацию в секцию `private slots`
+ ```c
+void MainWindow::slotCustomMenuRequested(QPoint pos) {
+    // Метод ui->menu->popup открывает меню в заданном месте.
+    // Используем метод mapToGlobal, чтобы преобразовать
+    // координаты точки на форме в координаты точки экрана.
+    ui->menu->popup(this->mapToGlobal(pos));
+}
+ ```
+
+В конструктор окна добавить
+ ```c
+ // Метод MainWindow::MainWindow(QWidget *parent).
+
+// Прячем основное меню.
+ui->menuBar->hide();
+
+// Разрешаем вызов контекстного меню на всём окне.
+this->setContextMenuPolicy(Qt::CustomContextMenu);
+
+// Соединяем сигнал вызова меню со слотом, который напишем далее.
+connect(this, &QMainWindow::customContextMenuRequested, this, &MainWindow::slotCustomMenuRequested);
+ ```
+ 
+ ![[Pasted image 20261218105240.png|836]]
+ - **Объект** — источник сигнала. Для таймера из примера первым параметром будет `&timer_for_one_sec`. Амперсанд (`&`) ставится, так как это объект, созданный нами в классе окна.
+- **Сигнал**, в нашем случае это сигнал `timeout` класса `QTimer`. Записывается это так: `&QTimer::timeout`. В этом случае амперсанд обозначает ссылку на функцию.
+- **Объект-приёмник**, в нашем случае – объект класса `MainWindow`. Укажем `this`, поскольку пишем код внутри метода этого класса.
+- **Вызываемый слот**. Нужный слот добавим в класс `MainWindow`. Мы решили назвать его `on_timer_timeout`. Чтобы сослаться на добавленный слот напишем так: `&MainWindow::on_timer_timeout`.

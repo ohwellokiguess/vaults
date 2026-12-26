@@ -29,3 +29,45 @@ body.theme-dark .markdown-source-view.mod-cm6
     color: #cd907a !important;
     -webkit-text-fill-color: #cd907a !important;
 }
+
+/* Методы */
+.vse-method,
+.vse-method span {
+    color: #DCDCAA !important;
+    -webkit-text-fill-color: #DCDCAA !important;
+}
+
+/* Поля */
+.vse-field,
+.vse-field span {
+    color: #9CDCFE !important;
+    -webkit-text-fill-color: #9CDCFE !important;
+}
+
+/* Operator keyword */
+.vse-operator,
+.vse-operator span {
+    color: #C586C0 !important;
+    -webkit-text-fill-color: #C586C0 !important;
+}
+
+/* Ampersand */
+.vse-ampersand,
+.vse-ampersand span {
+    color: #D4A76A !important;
+    -webkit-text-fill-color: #D4A76A !important;
+}
+
+/* Class keyword */
+.vse-class,
+.vse-class span {
+    color: #4EC9B0 !important;
+    -webkit-text-fill-color: #4EC9B0 !important;
+}
+
+/* This keyword */
+.vse-this-keyword,
+.vse-this-keyword span {
+    color: #D19A66 !important;
+    -webkit-text-fill-color: #D19A66 !important;
+}
