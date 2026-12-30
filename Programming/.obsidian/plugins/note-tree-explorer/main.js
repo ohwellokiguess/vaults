@@ -13,6 +13,7 @@ const {
 } = require('obsidian');
 
 const TYPE = 'note-tree-explorer';
+const IMAGE = /^(png|jpe?g|gif|webp|svg|bmp|avif|ico|tiff?)$/i;
 
 class NameModal extends Modal {
     constructor(app, title, initial, cb) {
@@ -94,6 +95,7 @@ class Tree extends ItemView {
     }
 
     async onClose() {
+        await this.p.saveTreeState();
     }
 
     render() {
@@ -134,7 +136,7 @@ class Tree extends ItemView {
         );
 
         button(
-            'chevrons-down-up',
+            'list-collapse',
             'Свернуть всё',
             () => {
                 p.closed = new Set([
@@ -144,6 +146,12 @@ class Tree extends ItemView {
 
                 p.changed();
             }
+        );
+
+        button(
+            'list-tree',
+            'Развернуть всё',
+            () => { p.closed.clear(); p.changed(); }
         );
 
         button(
@@ -164,6 +172,10 @@ class Tree extends ItemView {
             );
         }
 
+        const images = p.images();
+        const attached = new Set([...images.values()].flat().map(f => f.path));
+        const visible = f => !parents.has(f.path) && !attached.has(f.path);
+
         const sort = a => a
             .filter(Boolean)
             .sort((a, b) =>
@@ -182,9 +194,9 @@ class Tree extends ItemView {
             const kids = sort(
                 folder
                     ? f.children.filter(
-                        x => !parents.has(x.path)
+                        visible
                     )
-                    : children.get(f.path) || []
+                    : [...(children.get(f.path) || []), ...(images.get(f.path) || [])]
             );
 
             const row = host.createDiv('nte-row');
@@ -229,7 +241,7 @@ class Tree extends ItemView {
                     ? 'folder'
                     : kids.length
                         ? 'file-stack'
-                        : 'file-text'
+                        : IMAGE.test(f.extension || '') ? 'image' : 'file-text'
             );
 
             row.createSpan({
@@ -372,7 +384,7 @@ class Tree extends ItemView {
         for (
             const f of sort(
                 app.vault.getRoot().children.filter(
-                    x => !parents.has(x.path)
+                    visible
                 )
             )
         ) {
@@ -389,6 +401,8 @@ module.exports = class extends Plugin {
         const data = await this.loadData();
 
         this.closed = new Set(data?.closed || []);
+        this.stateData = data || {};
+        this.saveQueue = Promise.resolve();
 
         this.registerView(
             TYPE,
@@ -407,7 +421,7 @@ module.exports = class extends Plugin {
             callback: () => this.open()
         });
 
-        for (const ev of ['create', 'delete', 'rename']) {
+        for (const ev of ['create']) {
             this.registerEvent(
                 this.app.vault.on(
                     ev,
@@ -415,6 +429,24 @@ module.exports = class extends Plugin {
                 )
             );
         }
+
+        this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
+            for (const path of [...this.closed]) {
+                if (path === oldPath || path.startsWith(oldPath + '/')) {
+                    this.closed.delete(path);
+                    this.closed.add(file.path + path.slice(oldPath.length));
+                }
+            }
+            this.changed();
+        }));
+        this.registerEvent(this.app.vault.on('delete', file => {
+            for (const path of [...this.closed]) {
+                if (path === file.path || path.startsWith(file.path + '/'))
+                    this.closed.delete(path);
+            }
+            this.changed();
+        }));
+        this.registerEvent(this.app.metadataCache.on('resolved', () => this.refresh()));
 
         this.registerEvent(
             this.app.metadataCache.on(
@@ -461,9 +493,33 @@ module.exports = class extends Plugin {
     changed() {
         this.refresh();
 
-        this.saveData({
-            closed: [...this.closed]
-        }).catch(e => new Notice(String(e)));
+        this.saveTreeState();
+    }
+
+    saveTreeState() {
+        const snapshot = { ...this.stateData, closed: [...this.closed] };
+        this.saveQueue = this.saveQueue.then(() => this.saveData(snapshot))
+            .catch(e => new Notice('Не удалось сохранить дерево: ' + String(e)));
+        return this.saveQueue;
+    }
+
+    onunload() {
+        this.saveTreeState();
+    }
+
+    images() {
+        const result = new Map();
+        for (const note of this.app.vault.getMarkdownFiles()) {
+            const cache = this.app.metadataCache.getFileCache(note);
+            const files = new Map();
+            for (const link of [...(cache?.embeds || []), ...(cache?.links || [])]) {
+                const file = this.app.metadataCache.getFirstLinkpathDest(link.link, note.path);
+                if (file instanceof TFile && IMAGE.test(file.extension))
+                    files.set(file.path, file);
+            }
+            if (files.size) result.set(note.path, [...files.values()]);
+        }
+        return result;
     }
 
     // Получение родительских связей.

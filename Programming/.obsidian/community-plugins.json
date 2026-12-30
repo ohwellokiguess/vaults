@@ -1,8 +1,7 @@
 [
   "cluster",
   "cpp-file-viewer",
-  "code-styler",
   "note-tree-explorer",
-  "vscode-syntax-enhancer",
-  "sentence-paste"
+  "sentence-paste",
+  "code-styler"
 ]

@@ -1,5 +1,5 @@
 ---
-parent: "[[C++/OOP/in out.md]]"
+parent: "[[in out]]"
 ---
 ```c
 class Rational {

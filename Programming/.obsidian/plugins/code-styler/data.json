@@ -747,5 +747,109 @@
   "externalReferenceUpdateOnLoad": false,
   "processedCodeblocksWhitelist": "run-*, include",
   "redirectLanguages": {},
-  "version": "1.1.7"
+  "version": "1.1.7",
+  "enhancer": {
+    "defaultCpp": true,
+    "builtin": {
+      "0": {
+        "enabled": true,
+        "color": "#D0996A"
+      },
+      "1": {
+        "enabled": true,
+        "color": "#C586C0"
+      },
+      "2": {
+        "enabled": true,
+        "color": "#579ED3"
+      },
+      "delimiter": {
+        "enabled": true,
+        "color": "#579ED3"
+      },
+      "header": {
+        "enabled": true,
+        "color": "#CD907A"
+      },
+      "scope": {
+        "enabled": true,
+        "color": "#579ED3"
+      },
+      "access": {
+        "enabled": true,
+        "color": "#579ED3"
+      },
+      "method": {
+        "enabled": true,
+        "color": "#DCDCAA"
+      },
+      "field": {
+        "enabled": true,
+        "color": "#9CDCFE"
+      },
+      "operator": {
+        "enabled": true,
+        "color": "#C586C0"
+      },
+      "ampersand": {
+        "enabled": true,
+        "color": "#D4A76A"
+      },
+      "class": {
+        "enabled": true,
+        "color": "#4EC9B0"
+      },
+      "this-keyword": {
+        "enabled": true,
+        "color": "#D19A66"
+      }
+    },
+    "basic": {
+      "keyword": {
+        "enabled": false,
+        "color": "#579ED3"
+      },
+      "type": {
+        "enabled": false,
+        "color": "#579ED3"
+      },
+      "string": {
+        "enabled": false,
+        "color": "#CD907A"
+      },
+      "comment": {
+        "enabled": false,
+        "color": "#618A52"
+      },
+      "number": {
+        "enabled": false,
+        "color": "#B6CDAA"
+      },
+      "function": {
+        "enabled": false,
+        "color": "#D6D6D6"
+      },
+      "operator": {
+        "enabled": false,
+        "color": "#D6D6D6"
+      },
+      "punctuation": {
+        "enabled": false,
+        "color": "#D0996A"
+      },
+      "preprocessor": {
+        "enabled": false,
+        "color": "#579ED3"
+      },
+      "boolean": {
+        "enabled": false,
+        "color": "#579ED3"
+      },
+      "plain": {
+        "enabled": false,
+        "color": "#D6D6D6"
+      }
+    },
+    "custom": []
+  }
 }

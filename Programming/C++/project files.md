@@ -1,6 +1,5 @@
 ---
 tags:
-  - C++-cluster
 generation: 1
 ---
 ![[Pasted image 20261130222811.png]]

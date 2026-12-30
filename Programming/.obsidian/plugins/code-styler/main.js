@@ -4487,7 +4487,8 @@ var Ft = function() {
 var SETTINGS_PAGES = {
   "main": "Core Settings",
   "codeblock": "Codeblock Styling",
-  "inline": "Inline Code Styling"
+  "inline": "Inline Code Styling",
+  "enhancer": "Подсветка C/C++"
 };
 var CODEBLOCK_PAGES = {
   "body": "Codeblock Body",
@@ -4561,7 +4562,7 @@ var SettingsTab = class extends import_obsidian.PluginSettingTab {
   // Create Settings Groups
   emptySettings(containerEl) {
     containerEl.empty();
-    containerEl.createEl("h1", { text: "Settings for the Code Styler Plugin." });
+    containerEl.createEl("h1", { text: "Code Styler + Syntax Enhancer" });
   }
   generateSettings(containerEl) {
     if (this.page === "main")
@@ -4570,6 +4571,8 @@ var SettingsTab = class extends import_obsidian.PluginSettingTab {
       this.displayCodeblockSettings(containerEl);
     else if (this.page === "inline")
       this.displayInlineCodeSettings(containerEl);
+    else if (this.page === "enhancer")
+      CE.Page(this, containerEl);
   }
   generateSettingsSwitcher(containerEl) {
     new import_obsidian.Setting(containerEl).setName("Choose Settings Page").setDesc("Change dropdown to modify different groups of settings").addDropdown((dropdown) => dropdown.addOptions(SETTINGS_PAGES).setValue(this.page).onChange((value) => {
@@ -18596,6 +18599,7 @@ function getPreClasses(codeblockParameters, dynamic) {
   return preClassList;
 }
 function decorateCodeblockLines(codeblockCodeElement, codeblockParameters, sourcePath, plugin) {
+  CE.Reading(codeblockCodeElement, codeblockParameters.language, plugin);
   let indentation = 0;
   getCodeblockLines(codeblockCodeElement, sourcePath, plugin).forEach((line, index2, codeblockLines) => {
     const currentIndentation = countTabs(line);
@@ -19665,7 +19669,7 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
       const lineNumberMargin = maxLineNum.toString().length > 2 ? maxLineNum.toString().length * state.field(charWidthState) : void 0;
       builder.add(foldStart.from, foldStart.from, import_view.Decoration.line({ attributes: { style: `--line-number-gutter-width: ${lineNumberMargin ? lineNumberMargin + "px" : "calc(var(--line-number-gutter-min-width) - 12px)"};`, class: "code-styler-line" + (["^$"].concat(SPECIAL_LANGUAGES).some((regExp) => new RegExp(regExp).test(codeblockParameters.language)) ? "" : ` language-${codeblockParameters.language}`) } }));
       if (showLineNumbers)
-        builder.add(foldStart.from, foldStart.from, import_view.Decoration.widget({ widget: new LineNumberWidget(0, codeblockParameters, maxLineNum, true) }));
+        builder.add(foldStart.from, foldStart.from, import_view.Decoration.widget({ side: -1, widget: new LineNumberWidget(0, codeblockParameters, maxLineNum, true) }));
       for (let i2 = foldStart.number + 1; i2 <= state.doc.lines; i2++) {
         const line = (_e = state.doc) == null ? void 0 : _e.line(i2);
         if (!line)
@@ -19677,7 +19681,7 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
         }
         builder.add(line.from, line.from, import_view.Decoration.line({ attributes: { style: `--line-number-gutter-width: ${lineNumberMargin ? lineNumberMargin + "px" : "calc(var(--line-number-gutter-min-width) - 12px)"};`, class: (SPECIAL_LANGUAGES.some((regExp) => new RegExp(regExp).test(iter.value.spec.widget.codeblockParameters.language)) ? "code-styler-line" : getLineClass(codeblockParameters, i2 - foldStart.number, line.text).join(" ")) + (["^$"].concat(SPECIAL_LANGUAGES).some((regExp) => new RegExp(regExp).test(codeblockParameters.language)) ? "" : ` language-${codeblockParameters.language}`) } }));
         if (showLineNumbers)
-          builder.add(line.from, line.from, import_view.Decoration.widget({ widget: new LineNumberWidget(i2 - foldStart.number, codeblockParameters, maxLineNum) }));
+          builder.add(line.from, line.from, import_view.Decoration.widget({ side: -1, widget: new LineNumberWidget(i2 - foldStart.number, codeblockParameters, maxLineNum) }));
         if (codeblockParameters.language === "markdown")
           continue;
         convertCommentLinks2(state, line, sourcePath, builder, sourceMode);
@@ -19685,7 +19689,7 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
       if (foldEnd !== null) {
         builder.add(foldEnd.from, foldEnd.from, import_view.Decoration.line({ attributes: { style: `--line-number-gutter-width: ${lineNumberMargin ? lineNumberMargin + "px" : "calc(var(--line-number-gutter-min-width) - 12px)"};`, class: "code-styler-line" + (["^$"].concat(SPECIAL_LANGUAGES).some((regExp) => new RegExp(regExp).test(codeblockParameters.language)) ? "" : ` language-${codeblockParameters.language}`) } }));
         if (showLineNumbers)
-          builder.add(foldEnd.from, foldEnd.from, import_view.Decoration.widget({ widget: new LineNumberWidget(0, codeblockParameters, maxLineNum, true) }));
+          builder.add(foldEnd.from, foldEnd.from, import_view.Decoration.widget({ side: -1, widget: new LineNumberWidget(0, codeblockParameters, maxLineNum, true) }));
       }
     }
     return builder.finish();
@@ -19999,10 +20003,12 @@ var CodeStylerPlugin = class extends import_obsidian9.Plugin {
     this.addCommand({ id: "clean-references", name: "Remove all unneeded external references", callback: async () => {
       await cleanExternalReferencedFiles(this);
     } });
+    await CE.Start(this);
     this.app.workspace.onLayoutReady(async () => this.initialiseOnLayout());
     console.log("Loaded plugin: Code Styler");
   }
   onunload() {
+    CE.Stop(this);
     removeModes();
     this.executeCodeMutationObserver.disconnect();
     removeStylesAndClasses();
@@ -20015,9 +20021,16 @@ var CodeStylerPlugin = class extends import_obsidian9.Plugin {
     this.settings = { ...structuredClone(DEFAULT_SETTINGS), ...convertSettings(await this.loadData()) };
   }
   async saveSettings() {
-    await this.saveData(this.settings);
+    await this.ceSave();
     this.app.workspace.updateOptions();
     updateStyling(this.settings, this.app);
+  }
+  ceSave() {
+    const snapshot = structuredClone(this.settings);
+    const previous = this.ceSaveQueue || Promise.resolve();
+    const pending = previous.catch(() => {}).then(() => this.saveData(snapshot));
+    this.ceSaveQueue = pending;
+    return pending;
   }
   async initialiseOnLayout() {
     if (!await this.app.vault.adapter.exists(this.app.vault.configDir + EXTERNAL_REFERENCE_PATH)) {
@@ -20045,3 +20058,514 @@ var CodeStylerPlugin = class extends import_obsidian9.Plugin {
 */
 
 /* nosourcemap */
+
+/*
+ * Local Syntax Enhancer integration.
+ * The original Code Styler bundle above handles layout and its existing settings.
+ * This module handles C/C++ syntax and editable highlight classes.
+ */
+const CE = (() => {
+    const { Setting, Notice, loadPrism, editorInfoField } = require('obsidian');
+    const { ViewPlugin, Decoration } = require('@codemirror/view');
+
+    const BUILTIN = [
+        ['0', 'Скобки — уровень 1', '( [ { <', '#D0996A'],
+        ['1', 'Скобки — уровень 2', '( [ { <', '#C586C0'],
+        ['2', 'Скобки — уровень 3', '( [ { <', '#579ED3'],
+        ['delimiter', 'Разделители #include', '< > и кавычки', '#579ED3'],
+        ['header', 'Заголовочные файлы', 'iostream, player.h', '#CD907A'],
+        ['scope', 'Операторы доступа', '::  ->', '#579ED3'],
+        ['access', 'Управление доступом', 'public private protected friend', '#579ED3'],
+        ['method', 'Методы после . и ->', 'object.GetValue()', '#DCDCAA'],
+        ['field', 'Поля после . и ->', 'object.value_', '#9CDCFE'],
+        ['operator', 'Перегрузка операторов', 'operator', '#C586C0'],
+        ['ampersand', 'Амперсанд', '&  &&', '#D4A76A'],
+        ['class', 'Объявление класса', 'class', '#4EC9B0'],
+        ['this-keyword', 'Указатель this', 'this', '#D19A66']
+    ];
+    // Standard token overrides are off initially: existing CSS and theme stay in control.
+    const BASIC = [
+        ['keyword', 'Ключевые слова', 'if, return, constexpr', '#579ED3', '--code-keyword'],
+        ['type', 'Типы', 'int, double, std::string', '#579ED3', '--code-keyword'],
+        ['string', 'Строки и символы', '"text", \'a\'', '#CD907A', '--code-string'],
+        ['comment', 'Комментарии', '// comment', '#618A52', '--code-comment'],
+        ['number', 'Числа', '42, 3.14', '#B6CDAA', '--code-value'],
+        ['function', 'Функции', 'Print()', '#D6D6D6', '--code-function'],
+        ['operator', 'Операторы', '+, =, <<', '#D6D6D6', '--code-operator'],
+        ['punctuation', 'Пунктуация', '; , .', '#D0996A', '--code-punctuation'],
+        ['preprocessor', 'Препроцессор', '#include, #define', '#579ED3', '--code-keyword'],
+        ['boolean', 'Логические значения', 'true, false', '#579ED3', '--code-keyword'],
+        ['plain', 'Остальной код', 'value, name', '#D6D6D6', '--code-normal']
+    ];
+    const CPP = /^(cpp|c\+\+|cxx|cc|hpp|c|h|hh|hxx)$/i;
+    const HEX = /^#[0-9a-f]{6}$/i;
+    const WORD = /^[A-Za-z_][A-Za-z0-9_]*$/;
+    const KEYWORDS = new Set(('alignas alignof asm auto break case catch class concept const consteval constexpr constinit const_cast continue co_await co_return co_yield decltype default delete do dynamic_cast else enum explicit export extern final for friend goto if inline mutable namespace new noexcept nullptr operator override private protected public register reinterpret_cast requires return sizeof static static_assert static_cast struct switch template this thread_local throw try typedef typeid typename union using virtual volatile while').split(' '));
+    const TYPES = new Set(('bool char char8_t char16_t char32_t double float int long short signed unsigned void wchar_t').split(' '));
+    const SPECIAL = new Map([
+        ['public', 'access'], ['private', 'access'], ['protected', 'access'], ['friend', 'access'],
+        ['operator', 'operator'], ['class', 'class'], ['this', 'this-keyword']
+    ]);
+    const IsObject = value => value && typeof value === 'object' && !Array.isArray(value);
+    function ValidColor(value, fallback) {
+        return typeof value === 'string' && HEX.test(value) ? value.toUpperCase() : fallback;
+    }
+    function Normalize(raw) {
+        raw = IsObject(raw) ? raw : {};
+        const builtin = {}, basic = {};
+        for (const [id, , , color] of BUILTIN) {
+            const item = raw.builtin?.[id];
+            builtin[id] = { enabled: item?.enabled !== false, color: ValidColor(item?.color, color) };
+        }
+        for (const [id, , , color] of BASIC) {
+            const item = raw.basic?.[id];
+            basic[id] = { enabled: item?.enabled === true, color: ValidColor(item?.color, color) };
+        }
+        const custom = [];
+        const ids = new Set();
+        for (const item of Array.isArray(raw.custom) ? raw.custom : []) {
+            if (!IsObject(item)) continue;
+            let id = String(item.id || '');
+            if (!/^custom-[a-z0-9-]+$/.test(id) || ids.has(id)) id = NewId();
+            ids.add(id);
+            custom.push({
+                id, name: typeof item.name === 'string' ? item.name : 'Новый класс',
+                words: typeof item.words === 'string' ? item.words : '',
+                color: ValidColor(item.color, '#DCDCAA'), enabled: item.enabled !== false
+            });
+        }
+        return { defaultCpp: raw.defaultCpp !== false, builtin, basic, custom };
+    }
+    function NewId() {
+        return 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    }
+    function CustomWords(settings) {
+        const words = new Map();
+        for (const rule of settings.custom) {
+            if (!rule.enabled) continue;
+            for (const word of rule.words.split(/[\s,;]+/)) {
+                if (WORD.test(word) && !words.has(word)) words.set(word, rule.id);
+            }
+        }
+        return words;
+    }
+
+    // Existing template heuristic: do not treat <<, <= or <=> as opening brackets.
+    function IsTemplateOpen(s, i) {
+        if (s[i + 1] === '<' || s[i + 1] === '=' || s[i - 1] === '<') return false;
+        if (!/[\w>]/.test(s[i - 1] || '')) return false;
+        return /^[^;{}\n]*>/.test(s.slice(i + 1));
+    }
+
+    // Produces sorted, non-overlapping special tokens; never marks comments or quoted text.
+    function Scan(s, settings) {
+        const stack = [], ranges = [], words = CustomWords(settings);
+        const emit = (from, to, kind) => {
+            if (from < to && (kind.startsWith('custom-') || settings.builtin[kind]?.enabled))
+                ranges.push({ from, to, kind });
+        };
+        let i = 0;
+        while (i < s.length) {
+            if (s.startsWith('//', i)) {
+                const end = s.indexOf('\n', i);
+                i = end < 0 ? s.length : end;
+                continue;
+            }
+            if (s.startsWith('/*', i)) {
+                const end = s.indexOf('*/', i + 2);
+                i = end < 0 ? s.length : end + 2;
+                continue;
+            }
+            if (i === 0 || s[i - 1] === '\n') {
+                const m = /^[ \t]*#[ \t]*include[ \t]*(<[^>\n]+>|"[^"\n]+")/.exec(s.slice(i));
+                if (m) {
+                    const a = i + m[0].length - m[1].length, b = i + m[0].length;
+                    emit(a, a + 1, 'delimiter');
+                    emit(a + 1, b - 1, 'header');
+                    emit(b - 1, b, 'delimiter');
+                    i = b;
+                    continue;
+                }
+            }
+            const raw = /^(?:u8|u|U|L)?R"([^\s()\\]{0,16})\(/.exec(s.slice(i));
+            if (raw) {
+                const end = ')' + raw[1] + '"';
+                const p = s.indexOf(end, i + raw[0].length);
+                i = p < 0 ? s.length : p + end.length;
+                continue;
+            }
+            const c = s[i];
+            if (c === "'" && /[0-9]/.test(s[i - 1] || '') && /[0-9a-fA-F]/.test(s[i + 1] || '')) {
+                i++;
+                continue;
+            }
+            if (c === '"' || c === "'") {
+                i++;
+                while (i < s.length) {
+                    if (s[i] === '\\') { i += 2; continue; }
+                    if (s[i++] === c) break;
+                }
+                continue;
+            }
+            // Avoid interpreting floating-point numbers and numeric suffixes as members.
+            const numeric = /^(?:0[xX][\da-fA-F']+(?:\.[\da-fA-F']*)?(?:[pP][+-]?[\d']+)?|0[bB][01']+|(?:[\d']+\.?[\d']*|\.[\d']+)(?:[eE][+-]?[\d']+)?)[uUlLfF]*/.exec(s.slice(i));
+            if (numeric && (i === 0 || !/[\w$]/.test(s[i - 1]))) {
+                i += numeric[0].length;
+                continue;
+            }
+            const member = /^(\.|->)(\s*)([a-zA-Z_]\w*)/.exec(s.slice(i));
+            if (member) {
+                const from = i + member[1].length + member[2].length, to = from + member[3].length;
+                if (member[1] === '->') emit(i, i + 2, 'scope');
+                emit(from, to, words.get(member[3]) || (/^\s*\(/.test(s.slice(to)) ? 'method' : 'field'));
+                i = to;
+                continue;
+            }
+            if (s.startsWith('::', i) || s.startsWith('->', i)) {
+                emit(i, i + 2, 'scope');
+                i += 2;
+                continue;
+            }
+            if (/[A-Za-z_]/.test(c) && (i === 0 || !/[\w$]/.test(s[i - 1]))) {
+                const word = /^[A-Za-z_]\w*/.exec(s.slice(i))[0];
+                const kind = words.get(word) || SPECIAL.get(word);
+                if (kind) emit(i, i + word.length, kind);
+                i += word.length;
+                continue;
+            }
+            if (c === '&') {
+                const length = s[i + 1] === '&' ? 2 : 1;
+                emit(i, i + length, 'ampersand');
+                i += length;
+                continue;
+            }
+            if ('([{'.includes(c) || (c === '<' && IsTemplateOpen(s, i))) {
+                emit(i, i + 1, String(stack.length % 3));
+                stack.push(c);
+            } else if (')]}>'.includes(c)) {
+                const expected = '([{<'[')]}>'.indexOf(c)];
+                if (stack[stack.length - 1] === expected && !(c === '>' && s[i + 1] === '=')) {
+                    stack.pop();
+                    emit(i, i + 1, String(stack.length % 3));
+                }
+            }
+            i++;
+        }
+        return ranges;
+    }
+
+    function Blocks(doc, defaultCpp, emit) {
+        let fence = null;
+        for (let n = 1; n <= doc.lines; n++) {
+            const line = doc.line(n);
+            if (!fence) {
+                const m = /^ {0,3}(`{3,}|~{3,})\s*([^\s`~]*)/.exec(line.text);
+                if (m) fence = {
+                    char: m[1][0], len: m[1].length, start: line.to + 1,
+                    implicit: !m[2], cpp: CPP.test(m[2]) || (!m[2] && defaultCpp)
+                };
+            } else {
+                const m = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line.text);
+                if (m && m[1][0] === fence.char && m[1].length >= fence.len) {
+                    if (fence.cpp && fence.start < line.from) emit(fence, line.from);
+                    fence = null;
+                }
+            }
+        }
+        if (fence?.cpp && fence.start < doc.length) emit(fence, doc.length);
+    }
+
+    function PrismKind(type, text, inherited) {
+        if (type === 'keyword') return TYPES.has(text) ? 'type' : 'keyword';
+        if (['class-name', 'type'].includes(type)) return 'type';
+        if (['string', 'char', 'string-literal', 'raw-string'].includes(type)) return 'string';
+        if (['comment', 'prolog'].includes(type)) return 'comment';
+        if (['number', 'function', 'operator', 'punctuation', 'boolean'].includes(type)) return type;
+        if (['macro', 'directive', 'directive-hash', 'property'].includes(type) && (type !== 'property' || inherited === 'preprocessor')) return 'preprocessor';
+        return inherited;
+    }
+    function BasicRanges(source, prism) {
+        if (!prism?.languages?.cpp) return FallbackRanges(source);
+        const ranges = [];
+        let pos = 0;
+        function walk(value, kind = 'plain') {
+            if (typeof value === 'string') {
+                if (value.length) ranges.push({ from: pos, to: pos + value.length, kind });
+                pos += value.length;
+            } else if (Array.isArray(value)) {
+                for (const item of value) walk(item, kind);
+            } else if (value) {
+                const next = PrismKind(value.type, typeof value.content === 'string' ? value.content : '', kind);
+                // Keep escaped text within comments and string literals in its parent category.
+                walk(value.content, ['comment', 'string'].includes(kind) ? kind : next);
+            }
+        }
+        try {
+            walk(prism.tokenize(source, prism.languages.cpp));
+            if (pos === source.length) return ranges;
+        } catch (error) {
+            console.warn('Code Enhancer: Prism tokenization failed', error);
+        }
+        return FallbackRanges(source);
+    }
+
+    // Basic offline fallback in case the C++ Prism grammar is not available.
+    function FallbackRanges(source) {
+        const ranges = [];
+        const pattern = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\b(?:0x[\da-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)[uUlLfF]*\b|#[ \t]*[A-Za-z_]+|[A-Za-z_]\w*|[+*/%=&|!^~<>?-]+|[()[\]{},.;:]|\s+|./g;
+        for (const m of source.matchAll(pattern)) {
+            const value = m[0];
+            let kind = 'plain';
+            if (/^\/[/\*]/.test(value)) kind = 'comment';
+            else if (/^["']/.test(value)) kind = 'string';
+            else if (/^\d/.test(value)) kind = 'number';
+            else if (value.startsWith('#')) kind = 'preprocessor';
+            else if (value === 'true' || value === 'false') kind = 'boolean';
+            else if (TYPES.has(value)) kind = 'type';
+            else if (KEYWORDS.has(value)) kind = 'keyword';
+            else if (/^[A-Za-z_]\w*$/.test(value) && /^\s*\(/.test(source.slice(m.index + value.length))) kind = 'function';
+            else if (/^[+*/%=&|!^~<>?-]+$/.test(value)) kind = 'operator';
+            else if (/^[()[\]{},.;:]$/.test(value)) kind = 'punctuation';
+            ranges.push({ from: m.index, to: m.index + value.length, kind });
+        }
+        return ranges;
+    }
+
+    // Overlay the special tokens without overlapping the underlying token decorations.
+    function Ranges(source, settings, prism, implicit) {
+        const special = Scan(source, settings);
+        if (!implicit && !Object.values(settings.basic).some(r => r.enabled)) return special;
+        const base = BasicRanges(source, prism);
+        const ranges = [];
+        let cursor = 0;
+        for (const part of base) {
+            if (!implicit && !settings.basic[part.kind]?.enabled) continue;
+            while (cursor < special.length && special[cursor].to <= part.from) cursor++;
+            let from = part.from;
+            const kind = 'base-' + part.kind;
+            for (let j = cursor; j < special.length && special[j].from < part.to; j++) {
+                const s = special[j];
+                if (s.from > from) ranges.push({ from, to: s.from, kind });
+                from = Math.max(from, s.to);
+            }
+            if (from < part.to) ranges.push({ from, to: part.to, kind });
+        }
+        return [...ranges, ...special].sort((a, b) => a.from - b.from || a.to - b.to);
+    }
+    function EditorDecorations(view, plugin) {
+        const settings = plugin.settings.enhancer;
+        try {
+            const file = editorInfoField && view.state.field(editorInfoField, false)?.file;
+            if (file && String(plugin.app.metadataCache.getFileCache(file)?.frontmatter?.['code-styler-ignore']) === 'true')
+                return Decoration.none;
+        } catch (_) {}
+        const ranges = [];
+        Blocks(view.state.doc, settings.defaultCpp, (fence, end) => {
+            const source = view.state.doc.sliceString(fence.start, end);
+            for (const { from, to, kind } of Ranges(source, settings, plugin.cePrism, fence.implicit)) {
+                // Keep syntax marks inside individual lines, away from gutter widgets.
+                let offset = from;
+                for (const piece of source.slice(from, to).split('\n')) {
+                    const leading = piece.match(/^\s*/)[0].length;
+                    const end = piece.trimEnd().length;
+                    if (leading < end) {
+                        ranges.push(Decoration.mark({ class: 'vse-' + kind }).range(
+                            fence.start + offset + leading, fence.start + offset + end));
+                    }
+                    offset += piece.length + 1;
+                }
+            }
+        });
+        return Decoration.set(ranges, true);
+    }
+    function ConfigureEditor(plugin) {
+        plugin.ceExtension.splice(0, plugin.ceExtension.length, ViewPlugin.fromClass(class {
+            constructor(view) {
+                this.decorations = EditorDecorations(view, plugin);
+            }
+            update(update) {
+                if (update.docChanged) this.decorations = EditorDecorations(update.view, plugin);
+            }
+        }, { decorations: view => view.decorations }));
+    }
+
+    // Called before Code Styler builds its line wrappers, preserving gutters and buttons.
+    function Reading(code, language, plugin) {
+        if (!plugin.settings.enhancer || !code || code.querySelector('.code-styler-line-text')) return;
+        const settings = plugin.settings.enhancer;
+        const implicit = !language;
+        if (!(CPP.test(language) || (implicit && settings.defaultCpp))) return;
+        const source = code.textContent || '';
+        // Code Styler expects a final newline when constructing the last line.
+        if (source && !source.endsWith('\n')) code.appendChild(code.ownerDocument.createTextNode('\n'));
+        if (implicit) {
+            // Render implicit blocks from plain text. All syntax is added via safe text nodes.
+            code.textContent = code.textContent;
+        }
+        const text = code.textContent || '';
+        const ranges = Ranges(text, settings, plugin.cePrism, implicit);
+        const doc = code.ownerDocument;
+        const walker = doc.createTreeWalker(code, 4); // NodeFilter.SHOW_TEXT
+        const nodes = [];
+        let offset = 0;
+        while (walker.nextNode()) {
+            const node = walker.currentNode;
+            nodes.push({ node, from: offset, to: offset + node.length });
+            offset += node.length;
+        }
+        let index = 0;
+        for (const { node, from, to } of nodes) {
+            while (index < ranges.length && ranges[index].to <= from) index++;
+            const fragment = doc.createDocumentFragment();
+            let pos = from;
+            for (let j = index; j < ranges.length && ranges[j].from < to; j++) {
+                const range = ranges[j];
+                const a = Math.max(from, range.from), b = Math.min(to, range.to);
+                if (a >= b) continue;
+                if (a > pos) fragment.append(node.data.slice(pos - from, a - from));
+                // Split multiline marks at newlines for Code Styler's HTML line splitter.
+                const pieces = node.data.slice(a - from, b - from).split('\n');
+                for (let k = 0; k < pieces.length; k++) {
+                    if (k) fragment.append('\n');
+                    if (!pieces[k]) continue;
+                    const span = doc.createElement('span');
+                    span.className = 'vse-' + range.kind + (range.kind === 'base-comment' ? ' token comment' : '');
+                    span.textContent = pieces[k];
+                    fragment.append(span);
+                }
+                pos = b;
+            }
+            if (pos === from) continue;
+            fragment.append(node.data.slice(pos - from));
+            node.replaceWith(fragment);
+        }
+    }
+
+    function Style(plugin) {
+        const settings = plugin.settings.enhancer;
+        const declarations = [];
+        const selectors = kind => [
+            'body.code-styler .markdown-source-view.mod-cm6 .cm-editor .cm-content .vse-' + kind,
+            'body.code-styler .markdown-source-view.mod-cm6 .cm-editor .cm-content .vse-' + kind + ' span',
+            'body.code-styler pre > code .vse-' + kind,
+            'body.code-styler pre > code .vse-' + kind + ' span'
+        ].join(',\n');
+        function rule(kind, color) {
+            declarations.push(selectors(kind) + ' { color: ' + color + ' !important; -webkit-text-fill-color: ' + color + ' !important; }');
+        }
+        for (const [id] of BUILTIN) if (settings.builtin[id].enabled) rule(id, settings.builtin[id].color);
+        for (const [id, , , defaultColor, variable] of BASIC) {
+            const color = settings.basic[id].enabled ? settings.basic[id].color : 'var(' + variable + ', ' + defaultColor + ')';
+            rule('base-' + id, color);
+        }
+        for (const item of settings.custom) if (item.enabled) rule(item.id, item.color);
+        plugin.ceStyle.textContent = declarations.join('\n');
+    }
+    function Save(plugin, reparse = false) {
+        Style(plugin);
+        if (reparse) {
+            ConfigureEditor(plugin);
+            plugin.app.workspace.updateOptions();
+            plugin.renderReadingView();
+        }
+        // Use the same serialized writer as the original Code Styler settings.
+        plugin.ceSave().catch(error => new Notice('Не удалось сохранить настройки: ' + error.message));
+    }
+    function AddColorRow(host, plugin, title, example, item, basic = false) {
+        const row = new Setting(host).setName(title).setDesc(example);
+        const paint = () => {
+            row.descEl.style.color = item.enabled || !basic ? item.color : '';
+        };
+        paint();
+        let toggle;
+        row.addToggle(t => {
+            toggle = t;
+            t.setTooltip(basic ? 'Переопределить цвет темы' : 'Включить подсветку')
+                .setValue(item.enabled).onChange(value => {
+                    item.enabled = value;
+                    paint();
+                    Save(plugin, true);
+                });
+        });
+        row.addColorPicker(c => c.setValue(item.color).onChange(value => {
+            item.color = ValidColor(value, item.color);
+            paint();
+            if (basic && !item.enabled) { item.enabled = true; toggle.setValue(true); paint(); Save(plugin, true); }
+            else Save(plugin);
+        }));
+    }
+    function Page(tab, host) {
+        const plugin = tab.plugin;
+        plugin.ceTab = tab;
+        const settings = plugin.settings.enhancer;
+        tab.emptySettings(host);
+        tab.generateSettingsSwitcher(host);
+        host.createEl('h2', { text: 'Подсветка C/C++' });
+        new Setting(host).setName('Язык блоков без метки').setDesc('Явно указанный язык всегда имеет приоритет.')
+            .addDropdown(d => d.addOption('cpp', 'C++').addOption('none', 'Без подсветки')
+                .setValue(settings.defaultCpp ? 'cpp' : 'none').onChange(value => {
+                    settings.defaultCpp = value === 'cpp';
+                    Save(plugin, true);
+                }));
+        host.createEl('h3', { text: 'Встроенные классы' });
+        for (const [id, title, example] of BUILTIN) AddColorRow(host, plugin, title, example, settings.builtin[id]);
+        new Setting(host).setName('Восстановить встроенную палитру').addButton(b => b.setButtonText('Сбросить').onClick(() => {
+            for (const [id, , , color] of BUILTIN) Object.assign(settings.builtin[id], { enabled: true, color });
+            Save(plugin, true);
+            tab.generateSettings(host);
+        }));
+        host.createEl('h3', { text: 'Стандартные классы синтаксиса' });
+        host.createEl('p', { text: 'Выключенные переопределения сохраняют цвета текущей темы. Включи нужный класс, чтобы задать свой цвет.' });
+        for (const [id, title, example] of BASIC) AddColorRow(host, plugin, title, example, settings.basic[id], true);
+        new Setting(host).setName('Вернуть стандартные цвета темы').addButton(b => b.setButtonText('Сбросить').onClick(() => {
+            for (const [id, , , color] of BASIC) Object.assign(settings.basic[id], { enabled: false, color });
+            Save(plugin, true);
+            tab.generateSettings(host);
+        }));
+        host.createEl('h3', { text: 'Пользовательские классы' });
+        host.createEl('p', { text: 'Вводи целые идентификаторы через запятую или пробел. Первый включённый класс имеет приоритет при совпадении. Комментарии и строки не обрабатываются.' });
+        for (const item of settings.custom) {
+            const group = host.createDiv('ce-custom-rule');
+            new Setting(group).setName('Название класса')
+                .addText(t => t.setValue(item.name).onChange(value => { item.name = value; Save(plugin); }))
+                .addToggle(t => t.setTooltip('Включить').setValue(item.enabled).onChange(value => { item.enabled = value; Save(plugin, true); }))
+                .addColorPicker(c => c.setValue(item.color).onChange(value => { item.color = ValidColor(value, item.color); Save(plugin); }))
+                .addExtraButton(b => b.setIcon('trash').setTooltip('Удалить класс').onClick(() => {
+                    settings.custom = settings.custom.filter(r => r.id !== item.id);
+                    Save(plugin, true);
+                    tab.generateSettings(host);
+                }));
+            new Setting(group).setName('Слова')
+                .addTextArea(t => t.setPlaceholder('struct, enum, union').setValue(item.words).onChange(value => {
+                    item.words = value;
+                    Save(plugin, true);
+                }));
+        }
+        new Setting(host).addButton(b => b.setButtonText('Добавить класс').setCta().onClick(() => {
+            settings.custom.push({ id: NewId(), name: 'Новый класс', words: '', color: '#DCDCAA', enabled: true });
+            Save(plugin, true);
+            tab.generateSettings(host);
+        }));
+    }
+
+    async function Start(plugin) {
+        plugin.settings.enhancer = Normalize(plugin.settings.enhancer);
+        plugin.ceStyle = document.createElement('style');
+        plugin.ceStyle.id = 'code-enhancer-syntax-styles';
+        document.head.appendChild(plugin.ceStyle);
+        Style(plugin);
+        try {
+            if (typeof loadPrism === 'function') plugin.cePrism = await loadPrism();
+        } catch (error) {
+            console.warn('Code Enhancer: using fallback syntax highlighting', error);
+        }
+        plugin.ceExtension = [];
+        ConfigureEditor(plugin);
+        plugin.registerEditorExtension(plugin.ceExtension);
+    }
+    function Stop(plugin) {
+        plugin.ceStyle?.remove();
+        plugin.ceStyle = null;
+    }
+    return { Start, Stop, Page, Reading, Normalize, Scan, Ranges, Blocks, EditorDecorations };
+})();

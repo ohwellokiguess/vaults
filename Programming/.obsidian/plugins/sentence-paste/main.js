@@ -1,4 +1,4 @@
-const { Plugin, PluginSettingTab, Setting } = require('obsidian');
+const { Plugin, PluginSettingTab, Setting, htmlToMarkdown } = require('obsidian');
 
 function Format(text, separator) {
     const segmenter = new Intl.Segmenter('ru', { granularity: 'sentence' });
@@ -11,12 +11,41 @@ function Format(text, separator) {
             return line;
         }
         if (fence || /^(\t| {4}|\s*(?:#|>|[-*+]\s|\d+[.)]\s|\|))/.test(line)) return line;
+        if (!line.trim() || / {2,}$/.test(line)) return line;
+        // Mask inline constructs without removing their sentence-ending punctuation.
         const protectedParts = [];
-        const masked = line.replace(/(`+)(.*?)\1(?!`)|https?:\/\/[^\s]+|\b\d+(?:\.\d+)+|(?:т\.\s*[дпек]\.|и\s+т\.\s*[дп]\.)|\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+/gi, value => {
+        const pattern = /(`+)(.*?)\1(?!`)|!?\[\[[^\]\n]+\]\]|!?\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)|<[^>\n]+>|\$[^$\n]+\$|\\[^\n]|https?:\/\/[^\s]+|\b\d+(?:\.\d+)+|(?:т\.\s*[дпек]\.|и\s+т\.\s*[дп]\.)|\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+/gi;
+        const masked = line.replace(pattern, value => {
+            const token = `\uE000${protectedParts.length}\uE001`;
             protectedParts.push(value);
-            return `\uE000${protectedParts.length - 1}\uE001`;
+            return token;
         });
-        return Array.from(segmenter.segment(masked), x => x.segment.trim()).filter(Boolean).join(separator).replace(/\uE000(\d+)\uE001/g, (_, n) => protectedParts[Number(n)]);
+        // Closing emphasis markers belong to the preceding sentence.
+        const normalized = masked;
+        const boundaries = new Set();
+        for (const part of segmenter.segment(normalized)) {
+            const end = part.index + part.segment.length;
+            if (end < normalized.length) boundaries.add(end);
+        }
+        // Intl.Segmenter can miss boundaries followed by Markdown delimiters.
+        const endings = /[.!?…]+["»”’)*_~]*[ \t]+(?=(?:[*_~]+)?[\p{Lu}\p{N}])/gu;
+        for (const match of normalized.matchAll(endings)) {
+            boundaries.add(match.index + match[0].length);
+        }
+        let result = '', start = 0;
+        for (const end of [...boundaries].sort((a,b) => a-b)) {
+            if (!/\s$/.test(normalized.slice(0,end))) continue;
+            const left = normalized.slice(start,end).trimEnd();
+            if (!/[.!?…][.!?…"»”’)*_~]*$/.test(left)) continue;
+            // Do not split inside an open emphasis span.
+            if (separator === '\n\n' && /(?:\*\*|__|~~|\*|_)/.test(left)) {
+                const markers = left.match(/\*\*|__|~~|\*|_/g) || [];
+                if ([...new Set(markers)].some(m => markers.filter(x => x === m).length % 2)) continue;
+            }
+            result += left + separator;
+            start = end;
+        }
+        return (result + normalized.slice(start)).replace(/\uE000(\d+)\uE001/g, (_, n) => protectedParts[Number(n)]);
     }).join('\n');
 }
 
@@ -54,10 +83,25 @@ module.exports = class extends Plugin {
         }(this.app, this));
         this.registerEvent(this.app.workspace.on('editor-paste', (event, editor) => {
             if (event.defaultPrevented || !event.clipboardData || InCode(editor)) return;
-            const text = event.clipboardData.getData('text/plain');
+            const clipboard = event.clipboardData;
+            // Leave actual image/file pastes to Obsidian.
+            if (clipboard.files?.length || Array.from(clipboard.items || []).some(item => item.kind === 'file')) return;
+            const plain = clipboard.getData('text/plain');
+            const html = clipboard.getData('text/html');
+            let text = plain;
+            // Prefer existing Markdown source over HTML representations.
+            const hasMarkdown = /(?:^|\n)\s*(?:#{1,6}\s|>\s|```|~~~|[-*+]\s)|\*\*|__|`|\[\[|\]\(|~~/.test(plain);
+            if (html && !hasMarkdown) {
+                if (typeof htmlToMarkdown !== 'function') return;
+                try {
+                    text = htmlToMarkdown(html) || plain;
+                } catch (_) {
+                    return;
+                }
+            }
             if (!text || typeof Intl.Segmenter !== 'function') return;
             const result = Format(text, this.settings.paragraph ? '\n\n' : '\n');
-            if (result === text) return;
+            if (result === plain) return;
             event.preventDefault();
             editor.replaceSelection(result);
         }));
